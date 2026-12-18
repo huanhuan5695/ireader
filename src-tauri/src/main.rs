@@ -1,3 +1,4 @@
+mod downloads;
 #[tauri::command]
 fn open_source(url: String) -> Result<(), String> {
     if !url.starts_with("https://url89.ctfile.com/f/") {
@@ -37,7 +38,12 @@ fn export_book(app: tauri::AppHandle, name: String, data: Vec<u8>) -> Result<Str
 }
 fn main() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![open_source, export_book])
+        .invoke_handler(tauri::generate_handler![
+            open_source,
+            export_book,
+            downloads::find_download,
+            downloads::read_download
+        ])
         .run(tauri::generate_context!())
         .expect("iReader could not start");
 }

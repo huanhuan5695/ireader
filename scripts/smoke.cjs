@@ -1,5 +1,6 @@
 const { chromium } = require('playwright-core')
 const fs = require('node:fs')
+const { zipSync, strToU8 } = require('fflate')
 fs.mkdirSync('work', { recursive: true })
 const assert = require('node:assert/strict')
 ;(async () => {
@@ -55,6 +56,58 @@ const assert = require('node:assert/strict')
     await click('下一章')
     await check('湖心亭看雪')
     console.log('Catalog, wanted, export + reimport EPUB OK')
+    const zip = (entries) => ({
+      name: 'sample.zip',
+      mimeType: 'application/zip',
+      buffer: Buffer.from(zipSync(entries)),
+    })
+    const drag = await p.evaluateHandle(
+      (bytes) => {
+        const transfer = new DataTransfer()
+        transfer.items.add(
+          new File([new Uint8Array(bytes)], 'book.zip', {
+            type: 'application/zip',
+          }),
+        )
+        return transfer
+      },
+      Array.from(
+        zip({
+          '__MACOSX/._book.epub': strToU8('ignored'),
+          '书籍/book.epub': fs.readFileSync('work/sample.epub'),
+          'book.azw3': strToU8('ignored'),
+          '免责声明.txt': strToU8('ignored'),
+          'link.url': strToU8('ignored'),
+        }).buffer,
+      ),
+    )
+    await click('书架')
+    await p.locator('.local .read').first().click()
+    await p.locator('.app').dispatchEvent('dragover', { dataTransfer: drag })
+    await p.locator('.fileHover').waitFor()
+    await p.locator('.app').dispatchEvent('drop', { dataTransfer: drag })
+    await click('上一章')
+    await check('记承天寺夜游')
+    await click('书架')
+    const upload = p.locator('input[type=file]')
+    await upload.setInputFiles(
+      zip({
+        'bad.mobi': strToU8('ignored'),
+        '免责声明.txt': strToU8('ignored'),
+      }),
+    )
+    await check('ZIP 里没有可读的')
+    await upload.setInputFiles(
+      zip({
+        '第一本.txt': strToU8('这本没选'),
+        '第二本.txt': strToU8('选中文本成功'),
+      }),
+    )
+    await p.locator('.edition').filter({ hasText: '第二本.txt' }).click()
+    await check('选中文本成功')
+    console.log(
+      'ZIP drag, format priority, unsupported archive, multiple choices OK',
+    )
     await click('书架')
     await p.route('https://example.org/book.epub', (route) =>
       route.fulfill({
@@ -68,15 +121,13 @@ const assert = require('node:assert/strict')
     await click('下载到书架')
     await p.locator('.library').waitFor({ state: 'hidden' })
     await click('书架')
-    await p
-      .locator('input[type=file]')
-      .setInputFiles({
-        name: '通读.txt',
-        mimeType: 'text/plain',
-        buffer: Buffer.from(
-          '第一章 测试\n第一段在这里。\n第二段是月光。\n第二章 尾声\n以后的事。',
-        ),
-      })
+    await p.locator('input[type=file]').setInputFiles({
+      name: '通读.txt',
+      mimeType: 'text/plain',
+      buffer: Buffer.from(
+        '第一章 测试\n第一段在这里。\n第二段是月光。\n第二章 尾声\n以后的事。',
+      ),
+    })
     await check('第二段是月光')
     await p.locator('article p').last().click()
     await click('问 AI')
@@ -114,15 +165,13 @@ const assert = require('node:assert/strict')
     console.log('Mobile OK')
     await p.setViewportSize({ width: 1200, height: 800 })
     await click('书架')
-    await p
-      .locator('input[type=file]')
-      .setInputFiles({
-        name: '长文.txt',
-        mimeType: 'text/plain',
-        buffer: Buffer.from(
-          Array.from({ length: 75 }, (_, i) => '第' + i + '段。').join('\n'),
-        ),
-      })
+    await p.locator('input[type=file]').setInputFiles({
+      name: '长文.txt',
+      mimeType: 'text/plain',
+      buffer: Buffer.from(
+        Array.from({ length: 75 }, (_, i) => '第' + i + '段。').join('\n'),
+      ),
+    })
     await check('第74段。')
     await p.locator('.pages').evaluate((el) => (el.scrollTop = 1050))
     await p.waitForTimeout(150)
@@ -130,6 +179,38 @@ const assert = require('node:assert/strict')
     await check('第74段。')
     assert.equal(await p.locator('.pages').evaluate((el) => el.scrollTop), 1050)
     console.log('Reading position OK')
+    // Simulate returning from a system browser with a completed download.
+    await p.evaluate(() => {
+      let matched = false
+      window.isTauri = true
+      window.__TAURI_INTERNALS__ = {
+        invoke: async (cmd, { title }) => {
+          if (cmd === 'open_source') {
+            matched = true
+            return
+          }
+          if (cmd === 'find_download')
+            return matched ? '1234-' + title + '.zip' : null
+          if (cmd === 'read_download')
+            return (await fetch('/mock-download.zip')).arrayBuffer()
+          throw Error(cmd)
+        },
+      }
+    })
+    await p.route('**/mock-download.zip', (r) =>
+      r.fulfill({
+        body: zip({ '测试书.txt': strToU8('成功读取匹配的文件') }).buffer,
+      }),
+    )
+    await click('书库')
+    await p.getByLabel('搜索书籍').fill('极简算法史')
+    await click('前往网盘')
+    await click('打开网盘')
+    await p.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await check('1234-极简算法史.zip')
+    await click('导入并阅读')
+    await check('成功读取匹配的文件')
+    console.log('Simulated desktop download handoff OK')
     assert.equal(err.length, 0)
   } finally {
     await browser.close()

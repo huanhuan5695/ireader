@@ -85,10 +85,31 @@ function App({ first }: { first: Session }) {
     }
     show('')
   }
+  const [dragging, drag] = useState(false),
+    [dropped, drop] = useState<File>()
   const library = panel === '书库' || panel === '书架'
   return (
     <div
       className="app"
+      onDragOver={(e) => {
+        if (e.dataTransfer.types.includes('Files')) {
+          e.preventDefault()
+          drag(true)
+          e.dataTransfer.dropEffect = 'copy'
+        }
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null))
+          drag(false)
+      }}
+      onDrop={(e) => {
+        e.preventDefault()
+        drag(false)
+        const file = e.dataTransfer.files.item(0)
+        if (!file) return
+        drop(file)
+        if (!library) show('书库')
+      }}
       data-theme={prefs.theme}
       style={
         {
@@ -97,6 +118,14 @@ function App({ first }: { first: Session }) {
         } as CSSProperties
       }
     >
+      {dragging && (
+        <div className="fileHover">
+          <div>
+            <BookOpen />
+            松开即可导入 ZIP、EPUB 或 TXT
+          </div>
+        </div>
+      )}
       <Reader
         key={session.book.id}
         session={session}
@@ -107,6 +136,8 @@ function App({ first }: { first: Session }) {
           key={panel}
           shelf={panel === '书架'}
           onOpen={open}
+          dropped={dropped}
+          clearDrop={() => drop(undefined)}
           close={() => show('')}
         />
       )}

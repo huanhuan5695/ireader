@@ -1,6 +1,6 @@
 {
   "productName": "iReader",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "identifier": "com.huanhuan5695.ireader",
   "build": {
     "beforeBuildCommand": "npm run build",
@@ -12,6 +12,7 @@
     "windows": [
       {
         "title": "iReader",
+        "dragDropEnabled": false,
         "width": 1240,
         "height": 840,
         "minWidth": 740,

@@ -750,3 +750,79 @@ button.send {
     font-size: 16px;
   }
 }
+.transfer .row {
+  flex-wrap: wrap;
+}
+.transfer h2 {
+  flex: 1;
+  min-width: 0;
+}
+.transferStep,
+.match {
+  margin: 22px 0 16px;
+}
+.transferStep p,
+.match p,
+.transfer [role='alert'] {
+  margin: 6px 0 14px;
+  font-size: 14px;
+}
+.match {
+  background: var(--soft);
+  border-radius: 13px;
+  padding: 17px;
+  color: var(--jade);
+}
+.match p {
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.transfer .dropbox {
+  border: 1px dashed color-mix(in srgb, var(--jade) 50%, var(--line));
+  background: var(--paper);
+  padding: 21px 10px;
+  width: 100%;
+  flex-direction: column;
+  gap: 3px;
+  color: var(--jade);
+  white-space: normal;
+}
+.transfer .dropbox svg,
+.fileHover svg {
+  width: 26px;
+  height: 26px;
+  margin-bottom: 6px;
+}
+.transfer .edition {
+  white-space: normal;
+  text-align: left;
+  width: 100%;
+  border-top: 1px solid var(--line);
+  padding: 14px 7px;
+}
+.edition span {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.edition small {
+  white-space: nowrap;
+}
+.fileHover {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  background: #1d3b3260;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+.fileHover div {
+  border-radius: 20px;
+  background: var(--bg);
+  padding: 35px;
+  color: var(--jade);
+  display: grid;
+  justify-items: center;
+  gap: 9px;
+  font-size: 16px;
+}

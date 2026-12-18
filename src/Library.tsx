@@ -23,13 +23,19 @@ import {
   type Meta,
   type RecordItem,
 } from './books'
+import { editions, enrich, maxBytes, type Edition } from './archive'
+import { DownloadDialog } from './DownloadDialog'
 import { validURL } from './assistant'
 
 export function Library({
   shelf,
   onOpen,
   close,
+  dropped,
+  clearDrop,
 }: {
+  dropped?: File
+  clearDrop: () => void
   shelf: boolean
   onOpen: (b: Book) => void
   close: () => void
@@ -47,6 +53,7 @@ export function Library({
   const [url, setURL] = useState(''),
     [showLink, toggle] = useState(false),
     [selected, select] = useState<RecordItem>()
+  const [options, setOptions] = useState<Edition[]>([])
   const input = useRef<HTMLInputElement>(null)
   useEffect(() => {
     db.then((d) => d.getAll('meta')).then((list) =>
@@ -84,15 +91,51 @@ export function Library({
       warn('')
       await job()
     } catch (e) {
-      warn(e instanceof Error ? e.message : '操作失败，请检查文件或网络')
+      warn(
+        e instanceof Error
+          ? e.message
+          : typeof e === 'string'
+            ? e
+            : '操作失败，请检查文件或网络',
+      )
     } finally {
       busy(false)
     }
   }
-  async function load(file: File) {
-    const book = await readBook(file)
+  async function importOne(edition: Edition, name: string) {
+    const file = edition.extract()
+    const parsed = await readBook(file)
+    const list = catalog.length
+      ? catalog
+      : await fetch('/catalog/books.json')
+          .then((r) => r.json())
+          .catch(() => [])
+    const book = enrich(parsed, name, list, selected)
     await storeBook(book, file)
-    onOpen(book)
+    await onOpen(book)
+  }
+  async function load(file: File) {
+    setOptions([])
+    const choices = await editions(file)
+    if (choices.length > 1) {
+      setOptions(choices)
+      return
+    }
+    await importOne(choices[0], file.name)
+  }
+  useEffect(() => {
+    if (!dropped) return
+    clearDrop()
+    if (!loading) capture(() => load(dropped))
+  }, [dropped])
+  const localFor = (b: RecordItem) =>
+    locals.find((m) => m.title === b.title && m.author === b.author)
+  function inspect(b: RecordItem) {
+    warn('')
+    const local = localFor(b)
+    if (local)
+      capture(async () => onOpen(await (await db).get('books', local.id)))
+    else select(b)
   }
   async function download() {
     const addr = new URL(url)
@@ -103,8 +146,8 @@ export function Library({
       signal: AbortSignal.timeout(90000),
     })
     if (!res.ok || res.headers.get('content-type')?.includes('text/html'))
-      throw Error('此链接没有返回电子书文件，请选择 EPUB 或 TXT 直链')
-    if (Number(res.headers.get('content-length')) > 64 * 1024 ** 2)
+      throw Error('此链接没有返回电子书文件，请选择 ZIP、EPUB 或 TXT 直链')
+    if (Number(res.headers.get('content-length')) > maxBytes)
       throw Error('文件超过 64 MB')
     const reader = res.body?.getReader()
     if (!reader) throw Error('未收到文件')
@@ -114,7 +157,7 @@ export function Library({
       const { value, done } = await reader.read()
       if (done) break
       size += value.byteLength
-      if (size > 64 * 1024 ** 2) {
+      if (size > maxBytes) {
         await reader.cancel()
         throw Error('文件超过 64 MB')
       }
@@ -173,7 +216,7 @@ export function Library({
             </button>
             <button className="primary" onClick={() => input.current?.click()}>
               <Upload />
-              导入书籍
+              导入书籍 / ZIP
             </button>
             <button aria-label="返回阅读" onClick={close}>
               <X />
@@ -183,7 +226,7 @@ export function Library({
         <input
           hidden
           type="file"
-          accept=".epub,.txt"
+          accept=".epub,.txt,.zip"
           ref={input}
           onChange={(e) => {
             const f = e.target.files?.[0]
@@ -203,7 +246,7 @@ export function Library({
             <input
               type="url"
               required
-              placeholder="可跨域下载的 EPUB / TXT 文件地址"
+              placeholder="可跨域下载的 ZIP / EPUB / TXT 文件地址"
               value={url}
               onChange={(e) => setURL(e.target.value)}
             />
@@ -213,7 +256,11 @@ export function Library({
           </form>
         )}
         {loading && <p>正在处理书籍…</p>}
-        {error && <p className="notice">{error}</p>}
+        {error && !selected && !options.length && (
+          <p role="status" className="notice">
+            {error}
+          </p>
+        )}
         <div className="row search">
           <Search />
           <input
@@ -311,7 +358,7 @@ export function Library({
         </div>
         {results.slice(page * 24, page * 24 + 24).map((b, i) => (
           <div className="listing row" key={i}>
-            <button className="entry" onClick={() => select(b)}>
+            <button className="entry" onClick={() => inspect(b)}>
               <BookOpen />
               <span>
                 <strong>{b.title}</strong>
@@ -333,9 +380,18 @@ export function Library({
                 </>
               )}
             </button>
-            <button className="accent" onClick={() => select(b)}>
-              {b.url ? '前往网盘' : '缺少链接'}
-              <ArrowUpRight />
+            <button className="accent" onClick={() => inspect(b)}>
+              {localFor(b) ? (
+                <>
+                  打开阅读
+                  <BookOpen />
+                </>
+              ) : (
+                <>
+                  {b.url ? '前往网盘' : '缺少链接'}
+                  <ArrowUpRight />
+                </>
+              )}
             </button>
           </div>
         ))}
@@ -368,57 +424,61 @@ export function Library({
           </div>
         )}
       </div>
-      {selected && (
-        <div className="veil" onClick={() => select(undefined)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
+      {options.length > 0 ? (
+        <div
+          className="veil"
+          onClick={() => {
+            setOptions([])
+            warn('')
+          }}
+        >
+          <div
+            role="dialog"
+            aria-label="选择书籍"
+            className="modal transfer"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="row">
-              <h2>{selected.title}</h2>
+              <h2>选择要阅读的书</h2>
               <button
+                aria-label="取消选择"
                 className="push"
-                aria-label="关闭详情"
-                onClick={() => select(undefined)}
+                onClick={() => {
+                  setOptions([])
+                  warn('')
+                }}
               >
                 <X />
               </button>
             </div>
-            <p>
-              {selected.author}　·　{selected.tags.join(' / ')}
-            </p>
-            <p>
-              {selected.url
-                ? '这条书目提供城通网盘分享页。请在浏览器中获取有权使用的文件，然后导入 EPUB 或 TXT。'
-                : '书库暂未提供此书资源，可导入已有文件。'}
-            </p>
-            <div className="row">
+            <p>压缩包中有 {options.length} 个可读文件</p>
+            {options.map((item) => (
               <button
-                onClick={() => {
-                  select(undefined)
-                  input.current?.click()
-                }}
+                key={item.name}
+                className="edition"
+                disabled={loading}
+                onClick={() => capture(() => importOne(item, item.name))}
               >
-                <Upload />
-                导入文件
+                <BookOpen />
+                <span>{item.name}</span>
+                <small>{(item.size / 1024 / 1024).toFixed(2)} MB</small>
               </button>
-              {selected.url && (
-                <button
-                  className="primary"
-                  onClick={() => {
-                    if (isTauri())
-                      capture(async () => {
-                        await invoke('open_source', { url: selected.url })
-                      })
-                    else
-                      window.open(selected.url, '_blank', 'noopener,noreferrer')
-                    select(undefined)
-                  }}
-                >
-                  打开网盘
-                  <ArrowUpRight />
-                </button>
-              )}
-            </div>
+            ))}
+            {error && <p role="alert">{error}</p>}
           </div>
         </div>
+      ) : (
+        selected && (
+          <DownloadDialog
+            book={selected}
+            close={() => {
+              select(undefined)
+              warn('')
+            }}
+            choose={() => input.current?.click()}
+            {...{ load, capture, error, loading }}
+          />
+        )
       )}
     </div>
   )
