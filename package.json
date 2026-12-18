@@ -1,0 +1,32 @@
+{
+  "dependencies": {
+    "@tauri-apps/api": "2.11.1",
+    "fflate": "^0.8.4",
+    "idb": "^8.0.4",
+    "lucide-react": "^1.94.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.1",
+    "@types/node": "^22.20.8",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "playwright-core": "^1.66.1",
+    "prettier": "^3.10.3",
+    "typescript": "^5.9.3",
+    "vite": "^7.3.8"
+  },
+  "name": "ireader",
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "catalog": "node scripts/sync.mjs",
+    "mac": "tauri build --bundles app",
+    "preview": "vite preview",
+    "test": "node scripts/smoke.cjs"
+  },
+  "private": true
+}
