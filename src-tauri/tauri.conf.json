@@ -1,6 +1,6 @@
 {
   "productName": "iReader",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "identifier": "com.huanhuan5695.ireader",
   "build": {
     "beforeBuildCommand": "npm run build",

@@ -1,142 +1,121 @@
 import { memo } from 'react'
 
-export const Landscape = memo(function Landscape() {
-  let seed = 123456
-  function random() {
-    seed = (Math.imul(1664525, seed) + 1013904223) >>> 0
-    return seed / 4294967296
-  }
-  function hills(points: number[]) {
-    let a = points
-    for (let k = 0; k < 5; k++) {
-      const tmp: number[] = []
-      a.forEach((x, i) => {
-        tmp.push(x)
-        if (i < a.length - 1)
-          tmp.push((x + a[i + 1]) / 2 + ((random() - 0.5) * 12) / (k + 1))
-      })
-      a = tmp
-    }
-    return (
-      'M0 150 ' +
-      a.map((x, i) => (i * 720) / (a.length - 1) + ',' + x).join(' ') +
-      ' 720,150Z'
-    )
-  }
+// A small two-colour plate for each of the two classical essays.
+export const Landscape = memo(function Landscape({ snow }: { snow: boolean }) {
   return (
-    <svg className="landscape" viewBox="0 0 720 168" aria-hidden="true">
+    <svg viewBox="0 0 360 226" className="landscape" aria-hidden="true">
       <defs>
-        <linearGradient id="fog" x2="0" y2="1">
-          <stop stopColor="#79978a" />
-          <stop offset="1" stopColor="#b5c5b8" stopOpacity="0" />
+        <linearGradient id="moon" x1="0" y1="0" x2=".25" y2="1">
+          <stop stopColor={snow ? '#a2b5b3' : '#daa281'} />
+          <stop offset="1" stopColor={snow ? '#e7e7db' : '#f2dbbc'} />
         </linearGradient>
-        <linearGradient id="fade">
+        <linearGradient id="wash" x1="0" y1="0" x2="0" y2="1">
+          <stop stopColor="currentColor" stopOpacity=".53" />
+          <stop offset="1" stopColor="currentColor" stopOpacity="0" />
+        </linearGradient>
+        <linearGradient id="edges">
           <stop stopColor="white" stopOpacity="0" />
-          <stop offset=".09" stopColor="white" />
-          <stop offset=".91" stopColor="white" />
+          <stop offset=".22" stopColor="white" />
+          <stop offset=".83" stopColor="white" />
           <stop offset="1" stopColor="white" stopOpacity="0" />
         </linearGradient>
-        <mask id="mist">
-          <rect width="720" height="168" fill="url(#fade)" />
+        <mask id="soft-edges">
+          <path fill="url(#edges)" d="M0 0h360v226H0z" />
         </mask>
-        <filter id="grain">
+        <filter id="ink" x="-8%" y="-8%" width="116%" height="116%">
           <feTurbulence
-            type="fractalNoise"
-            baseFrequency=".53"
+            baseFrequency=".09"
             numOctaves="3"
-            stitchTiles="stitch"
+            seed="17"
+            result="noise"
           />
-          <feColorMatrix type="saturate" values="0" />
+          <feDisplacementMap in="SourceGraphic" in2="noise" scale="3.5" />
         </filter>
+        <filter id="paper-grain">
+          <feTurbulence baseFrequency=".7" numOctaves="3" seed="6" result="n" />
+          <feColorMatrix in="n" type="saturate" values="0" />
+          <feComposite in2="SourceGraphic" operator="in" />
+          <feBlend in2="SourceGraphic" mode="soft-light" />
+        </filter>
+        <g id="sprig" fill="currentColor">
+          <path d="M0 0q-22-9-47 2Q-28-12 0 0M-14-3Q-43-38-64-31q24 0 50 28M-22-3Q-48-14-82 6q22-7 31-6 14 0 29-3M-29-3q-31 1-45 34 12-9 17-16 6-8 28-18M-28-4q-10 12-7 42 6-24 7-42M-10-1Q-27 8-21 52q10-30 11-53" />
+        </g>
       </defs>
-      <g mask="url(#mist)">
-        <circle cx="508" cy="58" r="34" fill="#cf7954" opacity=".8" />
-        <path
-          d={hills([
-            102, 64, 91, 70, 56, 81, 74, 98, 70, 90, 63, 46, 70, 84, 58, 35, 63,
-            72,
-          ])}
-          fill="url(#fog)"
-          opacity=".45"
-        />
-        <path
-          d={hills([
-            67, 38, 52, 68, 79, 88, 82, 96, 117, 104, 92, 79, 89, 64, 60, 91,
-            82,
-          ])}
-          fill="url(#fog)"
-          opacity=".78"
-        />
-        <path
-          d={hills([
-            72, 68, 77, 101, 96, 119, 126, 120, 106, 115, 94, 83, 91, 63, 77,
-          ])}
-          fill="url(#fog)"
-        />
-        <path
-          d={hills([
-            79, 88, 100, 118, 122, 134, 136, 135, 126, 126, 111, 89, 88,
-          ])}
-          fill="url(#fog)"
-          opacity=".95"
-        />
-        <g fill="currentColor">
-          {Array.from({ length: 160 }, (_, i) => {
-            const x = random() ** 1.3 * 175,
-              y = 110 + x * 0.155 + random() * 4
-            const h = (0.2 + random()) * (28 - x * 0.12)
-            return (
-              <path
-                key={i}
-                transform={
-                  'translate(' +
-                  (i % 2 === 0 ? x : 720 - x) +
-                  ' ' +
-                  y +
-                  ') scale(' +
-                  h / 30 +
-                  ')'
-                }
-                d="M0 0v-30l-4 12 2-1-5 8 3-1-5 9L0-5l9 2-5-9 3 1-5-8 2 1L0-30Z"
-                opacity={random() * 0.55 + 0.3}
-              />
-            )
-          })}
+      <g mask="url(#soft-edges)">
+        <g filter="url(#paper-grain)">
+          <circle cx="168" cy="100" r="67" fill="url(#moon)" opacity=".87" />
+          <g filter="url(#ink)">
+            <path
+              d="M0 155Q43 167 84 146T138 142Q170 151 190 138T246 115Q265 118 308 103L360 78V173H0Z"
+              fill="url(#wash)"
+              opacity=".36"
+            />
+            <path
+              d="M0 134Q21 122 53 135T89 142T143 159T200 155T282 149L360 151V181H0Z"
+              fill="url(#wash)"
+              opacity=".6"
+            />
+            <path
+              d="M0 176Q34 164 75 172T188 161Q215 148 246 152T360 125V185H0Z"
+              fill="url(#wash)"
+              opacity=".63"
+            />
+          </g>
         </g>
-        <path
-          fill="currentColor"
-          d="M0 99 80 121 135 126 195 136 29 131 0 135ZM720 101 664 116 622 121 613 127 526 136 720 132Z"
-        />
-        <g stroke="currentColor" fill="none" strokeLinecap="round">
-          {Array.from({ length: 70 }, (_, i) => {
-            let x = random() * 710,
-              y = 134 + random() * 28
-            return (
-              <path
-                key={i}
-                opacity={random() * 0.3}
-                d={'M' + x + ' ' + y + 'h' + random() * 76}
-              />
-            )
-          })}
-          <path
-            d="M245 45q8 0 12 6 3-8 11-9m18-18q6 0 8 4 2-5 7-6m-87 8q5-1 8 3 1-4 6-4"
-            strokeWidth="1.7"
-          />
-          <path fill="currentColor" d="M338 141q31 4 65-2l-9 6h-47Z" />
-          <path
-            strokeWidth="2"
-            d="M357 142q0-13 19-9l9 9m-36-1 4-10 3 10m-1-7-19 13"
-          />
-          <circle cx="353" cy="128" r="2" fill="currentColor" />
+        <g stroke="currentColor" opacity=".34" strokeWidth=".7">
+          <path d="M62 181h53m58-4h47m-32 11h63m-100 8h-41m6-7h36m101-10h32m-224 9h25" />
         </g>
-        <rect
-          width="720"
-          height="145"
-          opacity=".14"
-          filter="url(#grain)"
-          style={{ mixBlendMode: 'multiply' }}
-        />
+        {snow ? (
+          <g fill="currentColor">
+            <path d="M104 186q29 4 53-1l-8 5h-36zM121 186q3-13 15-9l6 9zM146 186l1-15 3 15z" />
+            <path d="M148 176l13 17" stroke="currentColor" />
+            <circle cx="148" cy="170" r="2" />
+            {Array.from({ length: 44 }, (_, i) => (
+              <circle
+                key={i}
+                cx={60 + ((i * 61) % 234)}
+                cy={32 + ((i * i * 17) % 136)}
+                r={(i % 3) * 0.6 + 0.6}
+                fill="var(--paper)"
+              />
+            ))}
+          </g>
+        ) : (
+          <g fill="currentColor">
+            <g opacity=".43">
+              <use
+                href="#sprig"
+                transform="translate(318 83) rotate(31) scale(.88)"
+              />
+              <use
+                href="#sprig"
+                transform="translate(301 82) rotate(-13) scale(.61)"
+              />
+            </g>
+            <path d="M353 5Q292 16 255 45T201 65Q235 66 270 38T353 10M293 29Q283 82 221 107Q280 88 297 27M282 64Q278 90 260 121Q279 98 284 60" />
+            <use
+              href="#sprig"
+              transform="translate(248 50) rotate(14) scale(.72)"
+            />
+            <use
+              href="#sprig"
+              transform="translate(215 63) rotate(-18) scale(.54)"
+            />
+            <use
+              href="#sprig"
+              transform="translate(273 78) rotate(-34) scale(.88)"
+            />
+            <use
+              href="#sprig"
+              transform="translate(265 106) rotate(-66) scale(.63)"
+            />
+            <use
+              href="#sprig"
+              transform="translate(290 30) rotate(6) scale(.51)"
+            />
+            <path d="M74 74q9-1 13 5 3-9 12-10-7 3-11 13-6-6-14-8m-17-15q5-1 9 3 2-6 8-7-5 3-8 10-3-5-9-6" />
+          </g>
+        )}
       </g>
     </svg>
   )

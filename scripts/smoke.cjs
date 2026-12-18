@@ -21,6 +21,20 @@ const assert = require('node:assert/strict')
     await check('院子里')
     await p.waitForTimeout(350)
     await p.screenshot({ path: 'work/home.png' })
+    await click('专注阅读')
+    assert.equal(await p.locator('aside').count(), 0)
+    await p.keyboard.press('ArrowRight')
+    await check('湖心亭看雪')
+    await p.keyboard.press('ArrowLeft')
+    await p.keyboard.press('Escape')
+    await p.locator('aside').waitFor()
+    await p.locator('article p').nth(1).click()
+    await click('关闭操作')
+    await click('调整排版')
+    await click('夜间')
+    assert.equal(await p.locator('.app').getAttribute('data-theme'), '夜间')
+    await click('米白')
+    await click('关闭')
     await click('存入笔记')
     await click('笔记 1')
     await check('回到原文')
@@ -159,6 +173,11 @@ const assert = require('node:assert/strict')
       await p.evaluate(() => document.documentElement.scrollWidth),
       390,
     )
+    const send = await bt('发送问题').boundingBox()
+    assert(
+      send && send.y + send.height <= 820,
+      'send button should stay on screen',
+    )
     await click('收起伴读')
     await click('下一章')
     await check('以后的事')
@@ -178,7 +197,19 @@ const assert = require('node:assert/strict')
     await p.reload()
     await check('第74段。')
     assert.equal(await p.locator('.pages').evaluate((el) => el.scrollTop), 1050)
-    console.log('Reading position OK')
+    const firstVisible = () =>
+      p.evaluate(() => {
+        const top = document.querySelector('.pages').getBoundingClientRect().top
+        return Array.from(document.querySelectorAll('article p')).find(
+          (el) => el.getBoundingClientRect().bottom > top,
+        ).dataset.p
+      })
+    const paragraph = await firstVisible()
+    await click('专注阅读')
+    assert.equal(await firstVisible(), paragraph)
+    await click('退出专注阅读')
+    assert.equal(await firstVisible(), paragraph)
+    console.log('Reading position and focus mode OK')
     // Simulate returning from a system browser with a completed download.
     await p.evaluate(() => {
       let matched = false

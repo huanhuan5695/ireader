@@ -7,29 +7,27 @@ import {
 } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
-  LibraryBig,
   BookOpen,
-  NotebookPen,
   Settings2,
   PanelRight,
-  Menu,
+  List,
+  Maximize,
+  Minimize,
+  ChevronDown,
+  CornerUpLeft,
+  PenLine,
   ChevronLeft,
   ChevronRight,
   Plus,
-  Sparkles,
   Bookmark,
   BookmarkCheck,
   ArrowUp,
   Square,
   X,
-  ScanLine,
-  BookMarked,
   Trash2,
   Check,
   Quote,
-  ChevronsUpDown,
   Highlighter,
-  MessageCircle,
   Undo2,
 } from 'lucide-react'
 import { starter, db, type Book } from './books'
@@ -163,6 +161,28 @@ function Reader({
   setConfig: (c: Config) => void
 }) {
   const { book, pos, state } = session
+  const [focus, setFocus] = useState(false)
+  const split = prefs.open && !focus
+  // Keep the first visible paragraph in place when the columns reflow.
+  const anchor = useRef<{ p: number; offset: number } | null>(null)
+  function saveAnchor() {
+    const el = reading.current!
+    const y = el.getBoundingClientRect().top
+    const a = Array.from(el.querySelectorAll('article p')).find(
+      (n) => n.getBoundingClientRect().bottom > y,
+    )
+    anchor.current = null
+    if (a && el.scrollTop > 0)
+      anchor.current = {
+        p: Number(a.getAttribute('data-p')),
+        offset: a.getBoundingClientRect().top - y,
+      }
+  }
+  function changeFocus(next: boolean) {
+    saveAnchor()
+    setFocus(next)
+    tool(false)
+  }
   const [at, locate] = useState<Location>({ c: pos.c, p: pos.p }),
     [selection, select] = useState(''),
     [tools, tool] = useState(false)
@@ -180,6 +200,18 @@ function Reader({
     messages = useRef<HTMLDivElement>(null),
     input = useRef<HTMLTextAreaElement>(null),
     controller = useRef<AbortController | null>(null)
+  useLayoutEffect(() => {
+    const el = reading.current!
+    const a = anchor.current
+    if (!a) return
+    const target = el.querySelectorAll('article p')[a.p]
+    if (target)
+      el.scrollTop +=
+        target.getBoundingClientRect().top -
+        el.getBoundingClientRect().top -
+        a.offset
+    anchor.current = null
+  }, [focus, split])
   const queued = useRef<number | null>(pos.scroll),
     timer = useRef<number>(0),
     savedRef = useRef(state)
@@ -221,6 +253,8 @@ function Reader({
     tool(false)
   }
   function toggle(open: boolean, next = '伴读') {
+    if (open && focus) changeFocus(false)
+    else if (open !== split) saveAnchor()
     setPrefs({ open })
     view(next)
     tool(false)
@@ -262,18 +296,27 @@ function Reader({
   )
   useEffect(() => {
     if (messages.current)
-      messages.current.scrollTop = messages.current.scrollHeight
-  }, [saved.history, pending, live, tab, prefs.open])
+      messages.current.scrollTop =
+        tab === '伴读' && (pending || saved.history.length)
+          ? messages.current.scrollHeight
+          : 0
+  }, [saved.history, pending, live, tab, split])
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        show('')
-        tool(false)
+        if (panel) show('')
+        else if (tools) tool(false)
+        else if (focus) changeFocus(false)
+      }
+      if (focus && !panel && !tools && !e.altKey && !e.metaKey && !e.ctrlKey) {
+        if (e.key === 'ArrowRight' && at.c < book.chapters.length - 1)
+          jump({ c: at.c + 1, p: 0 })
+        if (e.key === 'ArrowLeft' && at.c > 0) jump({ c: at.c - 1, p: 0 })
       }
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
-  }, [])
+  })
   function pick() {
     const sel = window.getSelection()
     if (!sel || sel.isCollapsed || !sel.rangeCount) return
@@ -344,78 +387,71 @@ function Reader({
       : []
   return (
     <>
-      <header className="row">
-        <button className="brand" onClick={() => show('')}>
-          <img src="/mark.svg" alt="" />
-          iReader
-        </button>
-        <nav className="row">
-          <button onClick={() => show('书库')}>
-            <LibraryBig />
-            书库
-          </button>
-          <button onClick={() => show('书架')}>
-            <BookOpen />
-            书架
-          </button>
-        </nav>
-        <div className="booktitle">{book.title}</div>
-        <div className="row push">
-          <button
-            aria-label="模型设置"
-            title="模型设置"
-            onClick={() => {
-              tell('')
-              show('设置')
-            }}
-          >
-            <Settings2 />
-          </button>
-          <button
-            className={prefs.open ? 'active' : ''}
-            onClick={() => toggle(!prefs.open)}
-          >
-            <PanelRight />
-            AI 伴读
-          </button>
-        </div>
-      </header>
-      <main className={prefs.open ? 'split' : ''}>
+      <main className={focus ? 'focus' : split ? 'split' : ''}>
         <section className="reader">
-          <div className="row toolbar">
-            <button onClick={() => show('目录')}>
-              <Menu />
-              目录
-            </button>
-            <span className="muted">
-              {at.c + 1} / {book.chapters.length}
-            </span>
-            {previous && (
-              <button
-                onClick={() => {
-                  jump(previous)
-                  back(undefined)
-                }}
-              >
-                <Undo2 />
-                返回原处
-              </button>
-            )}
+          {focus ? (
             <button
-              className="push type"
-              aria-label="调整排版"
-              onClick={() => show('排版')}
+              className="leave"
+              aria-label="退出专注阅读"
+              title="退出专注阅读 (Esc)"
+              onClick={() => changeFocus(false)}
             >
-              Aa
+              <Minimize />
             </button>
-            <button
-              aria-label="保存书签"
-              className={marked ? 'accent' : ''}
-              onClick={bookmark}
-            >
-              {marked ? <BookmarkCheck /> : <Bookmark />}
-            </button>
-          </div>
+          ) : (
+            <header className="toolbar row">
+              <div className="brand">
+                <i>i</i>Reader
+              </div>
+              <nav className="row">
+                <button onClick={() => show('书库')}>书库</button>
+                <button onClick={() => show('书架')}>书架</button>
+              </nav>
+              <div className="row push readerActions">
+                <button
+                  title="目录"
+                  aria-label="目录"
+                  onClick={() => show('目录')}
+                >
+                  <List />
+                </button>
+                <button
+                  title="调整排版"
+                  className="type"
+                  aria-label="调整排版"
+                  onClick={() => show('排版')}
+                >
+                  Aa
+                </button>
+                <button
+                  title={marked ? '取消书签' : '保存书签'}
+                  aria-label="保存书签"
+                  aria-pressed={marked}
+                  className={marked ? 'accent' : ''}
+                  onClick={bookmark}
+                >
+                  {marked ? <BookmarkCheck /> : <Bookmark />}
+                </button>
+                <button
+                  title="专注阅读"
+                  aria-label="专注阅读"
+                  onClick={() => changeFocus(true)}
+                >
+                  <Maximize />
+                </button>
+                {!split && (
+                  <button
+                    aria-label="AI 伴读"
+                    className="reopen"
+                    onClick={() => toggle(true)}
+                  >
+                    <PanelRight />
+                    <span>伴读</span>
+                  </button>
+                )}
+              </div>
+            </header>
+          )}
           <div
             className="pages scroll"
             ref={reading}
@@ -424,12 +460,26 @@ function Reader({
             onTouchEnd={() => setTimeout(pick, 250)}
           >
             <article>
-              {chapter.comments && <Landscape />}
-              <h1>
-                {chapter.title}
-                {chapter.comments && <span className="seal">选读</span>}
-              </h1>
-              <div className="author">{chapter.author || book.author}</div>
+              <div
+                className={
+                  'chapterHead' + (chapter.comments ? ' illustrated' : '')
+                }
+              >
+                <div className="headingText">
+                  <button
+                    className="folio"
+                    onClick={() => show('目录')}
+                    title="打开目录"
+                  >
+                    <span className="booktitle">{book.title}</span>
+                    <span className="rule" />
+                    <i>{String(at.c + 1).padStart(2, '0')}</i>
+                  </button>
+                  <h1>{chapter.title}</h1>
+                  <div className="author">{chapter.author || book.author}</div>
+                </div>
+                {chapter.comments && <Landscape snow={at.c === 1} />}
+              </div>
               {chapter.paras.map((text, p) => (
                 <p
                   key={p}
@@ -446,7 +496,7 @@ function Reader({
                 >
                   <span
                     className={
-                      (at.p === p && prefs.open ? 'chosen ' : '') +
+                      (at.p === p && split ? 'chosen ' : '') +
                       (saved.marks.some((r) => r.c === at.c && r.p === p)
                         ? 'marked'
                         : '')
@@ -466,7 +516,7 @@ function Reader({
                   setTimeout(() => input.current?.focus(), 80)
                 }}
               >
-                <Sparkles />问 AI
+                <PenLine />问 AI
               </button>
               <button onClick={() => ask('解释这段', 0)}>解释</button>
               <button onClick={bookmark}>
@@ -487,9 +537,34 @@ function Reader({
               <ChevronLeft />
               上一{chapter.comments ? '篇' : '章'}
             </button>
-            <span>
-              {at.c + 1}　/　{book.chapters.length}
-            </span>
+            {previous && !focus ? (
+              <button
+                className="jumpBack"
+                onClick={() => {
+                  jump(previous)
+                  back(undefined)
+                }}
+              >
+                <Undo2 />
+                返回原处
+              </button>
+            ) : (
+              <button
+                className="position"
+                onClick={() => show('目录')}
+                aria-label="章节进度"
+              >
+                <i>{String(at.c + 1).padStart(2, '0')}</i>
+                <span>
+                  <b
+                    style={{
+                      width: ((at.c + 1) / book.chapters.length) * 100 + '%',
+                    }}
+                  />
+                </span>
+                <i>{String(book.chapters.length).padStart(2, '0')}</i>
+              </button>
+            )}
             <button
               disabled={at.c === book.chapters.length - 1}
               onClick={() => jump({ c: at.c + 1, p: 0 })}
@@ -499,7 +574,7 @@ function Reader({
             </button>
           </footer>
         </section>
-        {prefs.open && (
+        {split && (
           <>
             <div
               role="separator"
@@ -528,19 +603,28 @@ function Reader({
                   className={tab === '伴读' ? 'selected' : ''}
                   onClick={() => view('伴读')}
                 >
-                  <Sparkles />
                   伴读
                 </button>
                 <button
                   className={tab === '笔记' ? 'selected' : ''}
                   onClick={() => view('笔记')}
                 >
-                  <NotebookPen />
                   笔记 {saved.notes.length + saved.marks.length || ''}
                 </button>
                 <button
-                  className="push"
+                  className="push settings"
+                  aria-label="模型设置"
+                  title="模型设置"
+                  onClick={() => {
+                    tell('')
+                    show('设置')
+                  }}
+                >
+                  <Settings2 />
+                </button>
+                <button
                   aria-label="收起伴读"
+                  title="收起伴读"
                   onClick={() => toggle(false)}
                 >
                   <X />
@@ -555,9 +639,19 @@ function Reader({
                   >
                     {!thread.length && !pending && (
                       <div className="empty">
-                        <MessageCircle />
-                        <h2>一起读《{book.title}》</h2>
-                        <p>选中一句话，或点击段落，开始提问。</p>
+                        <div className="ornament" aria-hidden="true">
+                          “
+                        </div>
+                        <h2>
+                          {selection
+                            ? '读到这里，有什么想法？'
+                            : '从一句话开始'}
+                        </h2>
+                        <p>
+                          {selection
+                            ? '已选好原文，可以在下方提问。'
+                            : '选中文字，或点一下想讨论的段落。'}
+                        </p>
                         {!config.model && (
                           <button
                             className="active"
@@ -570,17 +664,17 @@ function Reader({
                     )}
                     {thread.map((t) => (
                       <section className="turn" key={t.id}>
+                        <h2 className="question">{t.question}</h2>
                         <blockquote>{t.quote}</blockquote>
-                        <div className="bubble">{t.question}</div>
-                        <div className="row ai">
-                          <Sparkles />
-                          iReader <small>{t.source}</small>
+                        <div className="byline">
+                          <span />
+                          {t.source}
                         </div>
                         <div className="response">{t.answer}</div>
                         <div className="row actions">
                           {t.refs.map((r, i) => (
                             <button key={i} onClick={() => jump(r, true)}>
-                              <ScanLine />
+                              <CornerUpLeft />
                               {t.refs.length > 1 || 'label' in r
                                 ? '[' + ('label' in r ? r.label : i + 1) + '] '
                                 : ''}
@@ -595,7 +689,7 @@ function Reader({
                               </>
                             ) : (
                               <>
-                                <BookMarked />
+                                <PenLine />
                                 存入笔记
                               </>
                             )}
@@ -605,7 +699,7 @@ function Reader({
                     ))}
                     {pending && (
                       <section className="turn">
-                        <div className="bubble">{pending}</div>
+                        <div className="question">{pending}</div>
                         <div className="response">
                           {live || '正在阅读相关段落…'}
                         </div>
@@ -642,7 +736,8 @@ function Reader({
                         ref={input}
                         rows={2}
                         maxLength={3000}
-                        placeholder="针对选段追问…"
+                        aria-label="向伴读提问"
+                        placeholder="写下你的问题…"
                         value={draft}
                         onChange={(e) => write(e.target.value)}
                         onKeyDown={(e) => {
@@ -669,7 +764,7 @@ function Reader({
                               </option>
                             ))}
                           </select>
-                          <ChevronsUpDown />
+                          <ChevronDown />
                         </label>
                         <small>
                           {scope === 0 ? '第 ' + (at.p + 1) + ' 段' : ''}
@@ -692,9 +787,7 @@ function Reader({
                         show('设置')
                       }}
                     >
-                      <span className="dot" />
-                      {config.model || '本地检索 · 连接 AI 模型'}
-                      <Settings2 />
+                      {config.model || '本地检索 · 连接模型'}
                     </button>
                   </div>
                 </>
@@ -711,7 +804,7 @@ function Reader({
                       <div className="response">{n.answer}</div>
                       <div className="row">
                         <button onClick={() => jump(n.refs[0], true)}>
-                          <ScanLine />
+                          <CornerUpLeft />
                           回到原文
                         </button>
                         <button
@@ -858,7 +951,7 @@ function Reader({
                     onChange={(e) => setPrefs({ size: +e.target.value })}
                   />
                 </label>
-                <label>
+                <label className="panelWidth">
                   伴读区宽度　{prefs.width}%
                   <input
                     type="range"
@@ -868,13 +961,14 @@ function Reader({
                     onChange={(e) => setPrefs({ width: +e.target.value })}
                   />
                 </label>
-                <div className="row">
+                <div className="row swatches">
                   {['米白', '纸白', '护眼', '夜间'].map((theme) => (
                     <button
-                      className={prefs.theme === theme ? 'active' : ''}
+                      aria-pressed={prefs.theme === theme}
                       onClick={() => setPrefs({ theme })}
                       key={theme}
                     >
+                      <span data-paper={theme} />
                       {theme}
                     </button>
                   ))}

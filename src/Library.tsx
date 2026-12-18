@@ -1,6 +1,7 @@
 import { useEffect, useState, useMemo, useRef } from 'react'
 import {
   ArrowUpRight,
+  ArrowLeft,
   BookOpen,
   Download,
   Search,
@@ -198,28 +199,31 @@ export function Library({
   return (
     <div className="library scroll">
       <div className="wrap">
+        <div className="row libnav">
+          <div className="brand">
+            <i>i</i>Reader
+          </div>
+          <button className="push" aria-label="返回阅读" onClick={close}>
+            <ArrowLeft />
+            返回阅读
+          </button>
+        </div>
         <div className="row libhead">
           <div>
             <h1>{shelf ? '我的书架' : '探索书库'}</h1>
-            <small>
-              {shelf
-                ? '本机藏书与想读清单'
-                : '电子书宝库　·　' +
-                  catalog.length.toLocaleString() +
-                  ' 条书目'}
-            </small>
           </div>
           <div className="row">
             <button onClick={() => toggle(!showLink)}>
               <Link2 />
               直链下载
             </button>
-            <button className="primary" onClick={() => input.current?.click()}>
+            <button
+              className="primary"
+              title="导入 ZIP、EPUB 或 TXT"
+              onClick={() => input.current?.click()}
+            >
               <Upload />
-              导入书籍 / ZIP
-            </button>
-            <button aria-label="返回阅读" onClick={close}>
-              <X />
+              导入书籍
             </button>
           </div>
         </div>
@@ -265,7 +269,7 @@ export function Library({
           <Search />
           <input
             aria-label="搜索书籍"
-            placeholder="输入书名、作者或分类，空格分隔多个关键词"
+            placeholder="搜索书名、作者或分类"
             value={query}
             onChange={(e) => {
               search(e.target.value)
@@ -306,13 +310,17 @@ export function Library({
                       )
                     }
                   >
-                    <span className="cover">{b.title.slice(0, 8)}</span>
+                    <span className="cover" aria-hidden="true">
+                      <span>{b.title.slice(0, 8)}</span>
+                    </span>
                     <span>
                       <strong>{b.title}</strong>
                       <small>
                         {b.author} · {b.format}
                       </small>
-                      <em>打开阅读 →</em>
+                      <em>
+                        打开阅读 <ArrowUpRight />
+                      </em>
                     </span>
                   </button>
                   <button
@@ -328,7 +336,8 @@ export function Library({
         )}
         <div className="row filters">
           <strong>
-            {shelf ? '想读' : '全部书目'} · {results.length.toLocaleString()}
+            {shelf ? '想读' : '全部书目'}{' '}
+            <i>{results.length.toLocaleString()}</i>
           </strong>
           {['', ...tags.slice(0, 7)].map((t) => (
             <button
@@ -359,7 +368,9 @@ export function Library({
         {results.slice(page * 24, page * 24 + 24).map((b, i) => (
           <div className="listing row" key={i}>
             <button className="entry" onClick={() => inspect(b)}>
-              <BookOpen />
+              <i className="number" aria-hidden="true">
+                {String(page * 24 + i + 1).padStart(2, '0')}
+              </i>
               <span>
                 <strong>{b.title}</strong>
                 <small>
